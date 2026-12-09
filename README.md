@@ -1,2 +1,1 @@
-জুলাইপথ ওয়েবসাইটের ফাইল। সাইট: https://shamimsany.github.io/julypath-site/
-
+জুলাইপথ ওয়েবসাইটের ফাইল। সাইট: https://www.julypath.com
