@@ -1,0 +1,9 @@
+---
+layout: default
+---
+<div class="grid">
+{%- assign lead = site.posts.first -%}
+{% include card.html p=lead lead=true %}
+{%- for p in site.posts offset:1 limit:29 -%}{% include card.html p=p %}{%- endfor -%}
+</div>
+<a class="more" href="{{ '/archive/' | relative_url }}">সব খবর দেখুন</a>

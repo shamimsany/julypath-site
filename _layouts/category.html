@@ -1,0 +1,7 @@
+---
+layout: default
+---
+<h1 class="sect">{{ page.title }}</h1>
+<div class="grid">
+{%- for p in site.posts -%}{%- if p.cat == page.cat -%}{% include card.html p=p %}{%- endif -%}{%- endfor -%}
+</div>

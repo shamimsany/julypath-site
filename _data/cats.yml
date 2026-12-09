@@ -1,0 +1,10 @@
+- name: জাতীয়
+  slug: national
+- name: রাজনীতি
+  slug: politics
+- name: পাহাড় ও সীমান্ত
+  slug: hills-border
+- name: অর্থনীতি
+  slug: economy
+- name: আন্তর্জাতিক
+  slug: international

@@ -1,0 +1,25 @@
+---
+layout: default
+---
+<article class="post">
+  <a class="kick" href="{{ '/' | append: page.cat | append: '/' | relative_url }}">{{ page.section }}</a>
+  <h1>{{ page.title }}</h1>
+  <div class="meta">{% include bn-date.html date=page.date %} · {{ site.author }}</div>
+  <figure><img src="{{ page.image | relative_url }}" alt="{{ page.title | escape }}" width="720" height="720"></figure>
+  <div class="body">
+{{ content }}
+  </div>
+  <div class="share">
+    <span class="meta">শেয়ার করুন:</span>
+    <a class="fb" target="_blank" rel="noopener" href="https://www.facebook.com/sharer/sharer.php?u={{ page.url | absolute_url | url_encode }}">ফেসবুক</a>
+    <a class="wa" target="_blank" rel="noopener" href="https://wa.me/?text={{ page.title | append: ' ' | append: page.url | absolute_url | url_encode }}">হোয়াটসঅ্যাপ</a>
+  </div>
+</article>
+<section class="related">
+  <h2 class="sect">আরও পড়ুন</h2>
+  <div class="grid">
+  {%- assign rel = site.posts | where: "cat", page.cat -%}
+  {%- assign n = 0 -%}
+  {%- for p in rel -%}{%- if p.url != page.url and n < 3 -%}{% include card.html p=p small=true %}{%- assign n = n | plus: 1 -%}{%- endif -%}{%- endfor -%}
+  </div>
+</section>

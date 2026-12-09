@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Serif+Bengali:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ '/assets/css/site.css' | relative_url }}?v=1">
+<link rel="icon" href="{{ '/assets/favicon.svg' | relative_url }}" type="image/svg+xml">
+{% seo %}
+{% feed_meta %}
+</head>
+<body>
+<header class="top">
+  <div class="wrap brand">
+    {% if page.url == "/" %}<h1 class="logo"><a href="{{ '/' | relative_url }}">জুলাইপথ</a></h1>{% else %}<div class="logo"><a href="{{ '/' | relative_url }}">জুলাইপথ</a></div>{% endif %}
+    <p class="tag">{{ site.description }}</p>
+    <div class="today" id="jp-today"></div>
+  </div>
+  <nav class="cats"><ul class="wrap">
+    <li><a href="{{ '/' | relative_url }}"{% if page.url == "/" %} class="on"{% endif %}>প্রচ্ছদ</a></li>
+    {% for c in site.data.cats %}<li><a href="{{ '/' | append: c.slug | append: '/' | relative_url }}"{% if page.cat == c.slug %} class="on"{% endif %}>{{ c.name }}</a></li>{% endfor %}
+  </ul></nav>
+</header>
+<main class="wrap">
+{{ content }}
+</main>
+<footer>
+  <div class="wrap">
+    <div class="fl">জুলাইপথ</div>
+    <div class="links">
+      <a href="{{ '/about/' | relative_url }}">আমাদের সম্পর্কে</a>
+      <a href="{{ '/contact/' | relative_url }}">যোগাযোগ</a>
+      <a href="{{ '/privacy/' | relative_url }}">প্রাইভেসি পলিসি</a>
+      <a href="{{ '/disclaimer/' | relative_url }}">দায় অস্বীকার ও সংশোধন নীতি</a>
+      <a href="{{ site.facebook_url }}" rel="noopener" target="_blank">ফেসবুক</a>
+    </div>
+    <div class="copy">© <span id="jp-year">২০২৬</span> জুলাইপথ। সূত্র উল্লেখ করে শেয়ার করা যাবে।</div>
+  </div>
+</footer>
+<script>
+(function(){var d=new Date(),bn=function(s){return String(s).replace(/[0-9]/g,function(c){return "০১২৩৪৫৬৭৮৯"[c]})};
+var w=["রবিবার","সোমবার","মঙ্গলবার","বুধবার","বৃহস্পতিবার","শুক্রবার","শনিবার"],m=["জানুয়ারি","ফেব্রুয়ারি","মার্চ","এপ্রিল","মে","জুন","জুলাই","আগস্ট","সেপ্টেম্বর","অক্টোবর","নভেম্বর","ডিসেম্বর"];
+var t=new Date(d.getTime()+(d.getTimezoneOffset()+360)*60000);
+document.getElementById("jp-today").textContent=w[t.getDay()]+", "+bn(t.getDate())+" "+m[t.getMonth()]+" "+bn(t.getFullYear());
+document.getElementById("jp-year").textContent=bn(t.getFullYear());
+var a=document.querySelector("nav.cats a.on");if(a&&a.scrollIntoView&&window.innerWidth<700)a.parentNode.parentNode.scrollLeft=a.offsetLeft-20;})();
+</script>
+</body>
+</html>

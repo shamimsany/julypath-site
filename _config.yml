@@ -1,0 +1,18 @@
+title: জুলাইপথ
+description: রাজনীতি, পাহাড়, সীমান্ত, অর্থনীতি আর আন্তর্জাতিক খবর, সূত্রসহ সোজা ভাষায়।
+url: https://shamimsany.github.io
+baseurl: /julypath-site
+lang: bn
+locale: bn_BD
+timezone: Asia/Dhaka
+author: জুলাইপথ ডেস্ক
+facebook_url: https://www.facebook.com/1505151932672062
+email: julypath.news@gmail.com
+plugins:
+  - jekyll-seo-tag
+  - jekyll-sitemap
+  - jekyll-feed
+  - jekyll-redirect-from
+feed:
+  path: feed.xml
+exclude: [README.md]

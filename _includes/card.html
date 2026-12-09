@@ -1,0 +1,10 @@
+{%- assign p = include.p -%}
+<article class="card{% if include.lead %} lead{% endif %}">
+  <a class="ph" href="{{ p.url | relative_url }}"><img src="{{ p.image | relative_url }}" alt="{{ p.title | escape }}" {% unless include.lead %}loading="lazy"{% endunless %} width="720" height="720"></a>
+  <div class="b">
+    <a class="kick" href="{{ '/' | append: p.cat | append: '/' | relative_url }}">{% if include.lead %}শীর্ষ খবর · {% endif %}{{ p.section }}</a>
+    <h2><a href="{{ p.url | relative_url }}">{{ p.title }}</a></h2>
+    <div class="meta">{% include bn-date.html date=p.date %}</div>
+    {% unless include.small %}<p>{{ p.description }}</p>{% endunless %}
+  </div>
+</article>

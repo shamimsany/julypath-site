@@ -1,0 +1,8 @@
+---
+layout: page
+title: সব খবর
+permalink: /archive/
+---
+<ul class="arch">
+{% for p in site.posts %}<li><span class="meta">{% include bn-date.html date=p.date %}</span> · <a href="{{ p.url | relative_url }}">{{ p.title }}</a></li>
+{% endfor %}</ul>
