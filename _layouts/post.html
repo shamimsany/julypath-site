@@ -9,10 +9,12 @@ layout: default
   <div class="body">
 {{ content }}
   </div>
+  {%- assign abs = page.url | absolute_url -%}
+  {%- capture watext -%}{{ page.title }} {{ abs }}{%- endcapture -%}
   <div class="share">
     <span class="meta">শেয়ার করুন:</span>
-    <a class="fb" target="_blank" rel="noopener" href="https://www.facebook.com/sharer/sharer.php?u={{ page.url | absolute_url | url_encode }}">ফেসবুক</a>
-    <a class="wa" target="_blank" rel="noopener" href="https://wa.me/?text={{ page.title | append: ' ' | append: page.url | absolute_url | url_encode }}">হোয়াটসঅ্যাপ</a>
+    <a class="fb" target="_blank" rel="noopener" href="https://www.facebook.com/sharer/sharer.php?u={{ abs | url_encode }}">ফেসবুক</a>
+    <a class="wa" target="_blank" rel="noopener" href="https://wa.me/?text={{ watext | url_encode }}">হোয়াটসঅ্যাপ</a>
   </div>
 </article>
 <section class="related">
