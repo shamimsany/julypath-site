@@ -20,21 +20,38 @@ def tl(d,s,f): return d.textlength(s,font=f)
 def ctext(d,y,s,f,fill): d.text(((W-tl(d,s,f))/2,y),s,font=f,fill=fill)
 def tbox(im,xy,r,fill,outline=None,width=0):
     ov=Image.new('RGBA',im.size,(0,0,0,0)); ImageDraw.Draw(ov).rounded_rectangle(xy,r,fill=fill,outline=outline,width=width); im.alpha_composite(ov)
-def fetch_bg(query):
-    """Unsplash photo via Composio. Returns (PIL image, photographer) or (None,None)."""
+def _pixabay(query):
+    try:
+        k=open('/mnt/files/.jp/pixabay_key').read().strip()
+        r=requests.get('https://pixabay.com/api/',params={'key':k,'q':query,'image_type':'photo','orientation':'vertical','per_page':20,'safesearch':'true','min_height':1300},timeout=30).json()
+        hits=r.get('hits',[])[:8]; random.shuffle(hits)
+        for h in hits[:3]:
+            try:
+                im=Image.open(io.BytesIO(requests.get(h['largeImageURL'],timeout=60).content)).convert('RGB')
+                return im,f"{h.get('user','')} / Pixabay"
+            except Exception: continue
+    except Exception: pass
+    return None,None
+def _unsplash(query):
     try:
         res,err=run_composio_tool('UNSPLASH_SEARCH_PHOTOS',{'query':query,'per_page':10,'orientation':'portrait','content_filter':'high'})
         items=(res or {}).get('data',{}).get('items') or (res or {}).get('data',{}).get('results') or []
         random.shuffle(items)
         for it in items[:4]:
             try:
-                r=requests.get(it['urls']['raw']+'&w=1300&q=85&fm=jpg',timeout=60)
-                im=Image.open(io.BytesIO(r.content)).convert('RGB')
+                im=Image.open(io.BytesIO(requests.get(it['urls']['raw']+'&w=1300&q=85&fm=jpg',timeout=60).content)).convert('RGB')
                 try: run_composio_tool('UNSPLASH_TRACK_PHOTO_DOWNLOAD',{'photo_id':it['id']})
                 except Exception: pass
-                return im,it['user']['name']
+                return im,it['user']['name']+' / Unsplash'
             except Exception: continue
     except Exception: pass
+    return None,None
+def fetch_bg(query):
+    """Symbolic background photo for non-person news: Pixabay and Unsplash (random order). Returns (image, 'photographer / Source')."""
+    srcs=[_pixabay,_unsplash]; random.shuffle(srcs)
+    for fn in srcs:
+        im,who=fn(query)
+        if im is not None: return im,who
     return None,None
 def cover(src,top=0.4):
     sw,sh=src.size; s=max(W/sw,H/sh); src=src.resize((int(sw*s)+1,int(sh*s)+1),Image.LANCZOS)
@@ -67,7 +84,7 @@ def credit_line(d,y,source,photographer):
     fr=F('reg',25)
     if source: d.text((44,y),'সূত্র: '+source,font=fr,fill=(195,195,195))
     if photographer:
-        s2=photographer+' / Unsplash'; f2=F('lat',19); x=W-44-tl(d,s2,f2)
+        s2=photographer; f2=F('lat',19); x=W-44-tl(d,s2,f2)
         d.text((x-tl(d,'প্রতীকী ছবি: ',fr),y),'প্রতীকী ছবি: ',font=fr,fill=(195,195,195)); d.text((x,y+6),s2,font=f2,fill=(195,195,195))
 def wrap(d,text,f,maxw):
     out=[];cur=''
