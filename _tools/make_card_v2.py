@@ -95,15 +95,49 @@ def fit(d,text,maxw,maxlines,sizes):
         f=F('black',s); ls=wrap(d,text,f,maxw)
         if len(ls)<=maxlines: return f,ls
     return f,ls
+
+def load_person(slug,n=None):
+    """Load a photo from the private library shamimsany/julypath-photos (people/<slug>/<n>.jpg). Returns PIL image or None."""
+    import base64 as _b
+    try:
+        if n is None:
+            r,e=run_composio_tool('GITHUB_GET_REPOSITORY_CONTENT',{'owner':'shamimsany','repo':'julypath-photos','path':f'people/{slug}'})
+            items=(r or {}).get('data',{}); items=items.get('content',items) if isinstance(items,dict) else items
+            files=sorted([i['name'] for i in items if isinstance(i,dict) and i.get('name','').lower().endswith(('.jpg','.png'))])
+            if not files: return None
+            name=files[0]
+        else: name=f'{n}.jpg'
+        r,e=run_composio_tool('GITHUB_GET_REPOSITORY_CONTENT',{'owner':'shamimsany','repo':'julypath-photos','path':f'people/{slug}/{name}'})
+        d=(r or {}).get('data',{}); d=d.get('content',d) if isinstance(d.get('content',None),dict) else d
+        c=d.get('content') if isinstance(d,dict) else None
+        if not c: return None
+        return Image.open(io.BytesIO(_b.b64decode(c))).convert('RGB')
+    except Exception as ex:
+        print('load_person failed',ex); return None
+def _sharp_panel(src,w,h):
+    sw,sh=src.size; s=max(w/sw,h/sh); im=src.resize((int(sw*s)+1,int(sh*s)+1),Image.LANCZOS)
+    x=(im.width-w)//2; y=int((im.height-h)*0.15); im=im.crop((x,y,x+w,y+h)).filter(ImageFilter.UnsharpMask(2,70,2))
+    m=Image.new('L',(w*2,h*2),0); ImageDraw.Draw(m).rounded_rectangle([0,0,w*2-1,h*2-1],60,fill=255); m=m.resize((w,h),Image.LANCZOS)
+    o=Image.new('RGBA',(w,h)); o.paste(im,(0,0),m); return o
+def _circle(src,size):
+    w,h=src.size; s=min(w,h); im=src.crop(((w-s)//2,int((h-s)*0.1),(w-s)//2+s,int((h-s)*0.1)+s)).resize((size,size),Image.LANCZOS).filter(ImageFilter.UnsharpMask(2,70,2))
+    m=Image.new('L',(size*3,size*3),0); ImageDraw.Draw(m).ellipse([0,0,size*3-1,size*3-1],fill=255); m=m.resize((size,size),Image.LANCZOS)
+    o=Image.new('RGBA',(size,size)); o.paste(im,(0,0),m); return o
 def make_card(kind,out_path,headline,category,date_bn,highlight=None,sub=None,source=None,bg_query=None,
-              breaking=False,number=None,number_label=None,stats=None,quote=None,speaker=None):
+              breaking=False,number=None,number_label=None,stats=None,quote=None,speaker=None,person=None,person_n=None):
     """kind: 'photo' | 'number' | 'quote'. Returns dict(path, photographer)."""
     ensure_fonts()
-    photo,who=(fetch_bg(bg_query) if bg_query else (None,None))
+    pimg=load_person(person,person_n) if person else None
+    photo,who=(None,None) if pimg else ((fetch_bg(bg_query) if bg_query else (None,None)))
     if kind=='photo':
-        im=cover(photo,0.35) if photo else fallback_bg()
-        im=ImageEnhance.Brightness(im).enhance(0.92); grad(im,380,880,245); im=im.convert('RGBA'); d=ImageDraw.Draw(im)
-        f,ls=fit(d,headline,W-88,3,[96,88,80,72,64])
+        if pimg:
+            im=ImageEnhance.Brightness(cover(pimg,0.2).filter(ImageFilter.GaussianBlur(25)),).enhance(0.45)
+            im=Image.blend(im,Image.new('RGB',(W,H),(60,0,0)),0.25); grad(im,600,1000,245); im=im.convert('RGBA')
+            im.alpha_composite(_sharp_panel(pimg,900,600),(90,150)); d=ImageDraw.Draw(im)
+        else:
+            im=cover(photo,0.35) if photo else fallback_bg()
+            im=ImageEnhance.Brightness(im).enhance(0.92); grad(im,380,880,245); im=im.convert('RGBA'); d=ImageDraw.Draw(im)
+        f,ls=fit(d,headline,W-88,(2 if pimg else 3),([80,72,64,58] if pimg else [96,88,80,72,64]))
         lh=int(f.size*1.32); y0=H-130-(len(ls)*lh)-(70 if sub else 0)
         tag_y=y0-100; d.rounded_rectangle([44,tag_y,44+tl(d,category,F('black',40))+(94 if breaking else 60),tag_y+74],37,fill=RED)
         if breaking: d.ellipse([68,tag_y+26,90,tag_y+48],fill='white')
@@ -127,13 +161,17 @@ def make_card(kind,out_path,headline,category,date_bn,highlight=None,sub=None,so
                 d.text((x+26,y+34),lab,font=F('bold',34),fill=(220,220,220)); d.text((x+26,y+80),bn(val),font=F('black',64),fill=cols[j])
         elif sub: d.text((44,y+10),sub,font=F('bold',40),fill=(215,215,215))
     else:
-        base=photo if photo else fallback_bg()
-        im=cover(base,0.4).filter(ImageFilter.GaussianBlur(6 if photo else 0)); im=ImageEnhance.Brightness(im).enhance(0.4)
+        base=pimg or photo or fallback_bg()
+        im=cover(base,0.3).filter(ImageFilter.GaussianBlur(25 if pimg else (6 if photo else 0))); im=ImageEnhance.Brightness(im).enhance(0.4)
         im=Image.blend(im,Image.new('RGB',(W,H),(90,0,0)),0.3).convert('RGBA'); d=ImageDraw.Draw(im)
         pill(d,W-44,48,category,RED,(255,255,255))
-        d.text((50,230),'“',font=F('black',300),fill=RED)
-        f,ls=fit(d,quote or headline,W-120,4,[92,84,76,68,60])
-        y=draw_lines(d,ls,60,520,f,highlight,center=True)
+        if pimg:
+            d.ellipse([W/2-232,150-12,W/2+232,150+452],fill=YEL); im.alpha_composite(_circle(pimg,440),(int(W/2-220),150)); d=ImageDraw.Draw(im)
+            d.text((40,500),'“',font=F('black',260),fill=RED)
+            f,ls=fit(d,quote or headline,W-120,3,[84,76,68,60]); y=draw_lines(d,ls,60,650,f,highlight,center=True)
+        else:
+            d.text((50,230),'“',font=F('black',300),fill=RED)
+            f,ls=fit(d,quote or headline,W-120,4,[92,84,76,68,60]); y=draw_lines(d,ls,60,520,f,highlight,center=True)
         if speaker: ctext(d,y+40,'— '+speaker,F('bold',50),YEL)
         if sub: ctext(d,y+110,sub,F('reg',36),(220,220,220))
     d=ImageDraw.Draw(im); credit_line(d,H-128,source,who)
