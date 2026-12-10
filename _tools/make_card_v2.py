@@ -178,3 +178,84 @@ def make_card(kind,out_path,headline,category,date_bn,highlight=None,sub=None,so
     logo(d); footer(im,date_bn)
     im.convert('RGB').save(out_path,'JPEG',quality=92)
     return {'path':out_path,'photographer':who}
+
+def load_cutout(slug,n=None):
+    """Background-removed PNG from the library: people/<slug>/cut-<n>.png (or the first cut-*.png)."""
+    import base64 as _b
+    try:
+        if n is None:
+            r,e=run_composio_tool('GITHUB_GET_REPOSITORY_CONTENT',{'owner':'shamimsany','repo':'julypath-photos','path':f'people/{slug}'})
+            items=(r or {}).get('data',{}); items=items.get('content',items) if isinstance(items,dict) else items
+            cuts=sorted([i['name'] for i in items if isinstance(i,dict) and i.get('name','').startswith('cut-')])
+            if not cuts: return None
+            name=cuts[0]
+        else: name=f'cut-{n}.png'
+        r,e=run_composio_tool('GITHUB_GET_REPOSITORY_CONTENT',{'owner':'shamimsany','repo':'julypath-photos','path':f'people/{slug}/{name}'})
+        d=(r or {}).get('data',{}); d=d.get('content',d) if isinstance(d.get('content',None),dict) else d
+        return Image.open(io.BytesIO(_b.b64decode(d['content']))).convert('RGBA')
+    except Exception as ex:
+        print('load_cutout failed',ex); return None
+def make_quote_side(out_path,quote,speaker,role,date_bn,category='বক্তব্য',source=None,cutout=None,person=None,person_n=None,yellow_from=None):
+    """Quote card with a background-removed photo standing on the right (style approved 2026-12-11).
+    yellow_from: index of the first word drawn in yellow (default: second sentence, or last ~40% of words)."""
+    ensure_fonts()
+    if cutout is None and person: cutout=load_cutout(person,person_n)
+    TOP=800
+    im=Image.new('RGB',(W,H),(244,242,238)); d=ImageDraw.Draw(im)
+    for y in range(TOP):
+        t=y/TOP; d.line([(0,y),(W,y)],fill=(int(120-80*t),int(12-6*t),int(22-12*t)))
+    glow=Image.new('L',(W//4,H//4),0); ImageDraw.Draw(glow).ellipse([40,-60,230,90],fill=70)
+    glow=glow.filter(ImageFilter.GaussianBlur(25)).resize((W,H)); mask=Image.new('L',(W,H),0); mask.paste(glow.crop((0,0,W,TOP)),(0,0))
+    im=Image.composite(Image.new('RGB',(W,H),(200,40,50)),im,mask); d=ImageDraw.Draw(im)
+    for yy in range(TOP+16,H-90,22):
+        for xx in range(14,W,22): d.point((xx,yy),fill=(205,203,198))
+    im=im.convert('RGBA'); d=ImageDraw.Draw(im)
+    logo(d); pill(d,W-44,48,category,YEL,(20,20,20))
+    d.text((52,120),'“',font=F('black',230),fill=(255,212,0,230))
+    words=quote.split()
+    if yellow_from is None:
+        idx=[i for i,w in enumerate(words[:-1]) if w.endswith('।')]
+        yellow_from=idx[0]+1 if idx else max(1,int(len(words)*0.6))
+    # person
+    edge=[W]*H
+    if cutout is not None:
+        bb=cutout.getbbox(); cutout=cutout.crop(bb)
+        ph=920; pw=int(cutout.width*ph/cutout.height)
+        if pw>640: pw=640; ph=int(cutout.height*pw/cutout.width)
+        cp=cutout.resize((pw,ph),Image.LANCZOS); px=W-pw+10; py=H-80-ph
+        al=cp.split()[3].load()
+        for yy in range(ph):
+            for xx in range(0,pw,4):
+                if al[xx,yy]>100: edge[py+yy]=px+xx; break
+    def room(y0,y1): return min(edge[max(0,int(y0)):min(H,int(y1))] or [W])-56-36
+    for size in [80,74,68,62,56,50]:
+        f=F('black',size); lh=int(size*1.3); lines=[]; cur=[]
+        for i,w in enumerate(words):
+            y=330+lh*len(lines); maxw=min(W-110,room(y,y+lh))
+            t=' '.join(words[j] for j in cur+[i])
+            if cur and d.textlength(t,font=f)>maxw: lines.append(cur); cur=[i]
+            else: cur.append(i)
+        if cur: lines.append(cur)
+        if 330+lh*len(lines)<=TOP+40: break
+    y=330
+    for ln in lines:
+        x=56
+        for i in ln:
+            w=words[i]; d.text((x,y),w,font=f,fill=YEL if i>=yellow_from else (255,255,255)); x+=d.textlength(w+' ',font=f)
+        y+=lh
+    if cutout is not None:
+        sh=Image.new('RGBA',(W,H),(0,0,0,0)); a=cp.split()[3].point(lambda v:int(v*0.45))
+        blk=Image.new('RGBA',cp.size,(0,0,0,255)); blk.putalpha(a); sh.paste(blk,(px-14,py+10),blk); sh=sh.filter(ImageFilter.GaussianBlur(10))
+        im.alpha_composite(sh); im.alpha_composite(cp,(px,py)); d=ImageDraw.Draw(im)
+    ny=max(TOP+60,y+40); s_='— '+speaker
+    for fs in [46,42,38,34,30]:
+        fn=F('black',fs); w=d.textlength(s_,font=fn)
+        if 50+w+60<=50+room(ny,ny+fs+36)+56: break
+    d.rounded_rectangle([50,ny,50+w+60,ny+fs+36],(fs+36)//2,fill=RED); d.text((80,ny+6),s_,font=fn,fill='white')
+    if role:
+        fr=F('bold',32); yy=ny+fs+54
+        for l in wrap(d,role,fr,max(200,min(600,room(yy,yy+140)))): d.text((56,yy),l,font=fr,fill=(70,70,75)); yy+=44
+    if source: d.text((56,H-128),'সূত্র: '+source,font=F('reg',25),fill=(110,110,115))
+    footer(im,date_bn)
+    im.convert('RGB').save(out_path,'JPEG',quality=92)
+    return {'path':out_path}
