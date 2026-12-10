@@ -127,6 +127,10 @@ def make_card(kind,out_path,headline,category,date_bn,highlight=None,sub=None,so
               breaking=False,number=None,number_label=None,stats=None,quote=None,speaker=None,person=None,person_n=None):
     """kind: 'photo' | 'number' | 'quote'. Returns dict(path, photographer)."""
     ensure_fonts()
+    if kind=='quote' and person:
+        cut=load_cutout(person)
+        if cut is not None:
+            return make_quote_side(out_path,quote or headline,speaker or '',sub,date_bn,category=category,source=source,cutout=cut)
     pimg=load_person(person,person_n) if person else None
     photo,who=(None,None) if pimg else ((fetch_bg(bg_query) if bg_query else (None,None)))
     if kind=='photo':
