@@ -1,0 +1,142 @@
+
+# Julypath photo card v2 (4:5, 1080x1350). Kinds: photo, number, quote.
+import os, io, random, urllib.request, requests
+from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageEnhance
+FD='/tmp/jpfonts2'
+_B='https://raw.githubusercontent.com/notofonts/notofonts.github.io/main/fonts/'
+FONTS={'black':_B+'NotoSerifBengali/hinted/ttf/NotoSerifBengali-Black.ttf','bold':_B+'NotoSerifBengali/hinted/ttf/NotoSerifBengali-Bold.ttf','reg':_B+'NotoSerifBengali/hinted/ttf/NotoSerifBengali-Regular.ttf','lat':_B+'NotoSans/hinted/ttf/NotoSans-Black.ttf'}
+def ensure_fonts():
+    os.makedirs(FD,exist_ok=True)
+    for k,u in FONTS.items():
+        p=f'{FD}/{k}.ttf'
+        if not os.path.exists(p) or os.path.getsize(p)<10000: open(p,'wb').write(urllib.request.urlopen(u,timeout=60).read())
+def F(k,s): return ImageFont.truetype(f'{FD}/{k}.ttf',s,layout_engine=ImageFont.Layout.RAQM)
+BN_DIG=str.maketrans('0123456789','০১২৩৪৫৬৭৮৯')
+BN_MON=['জানুয়ারি','ফেব্রুয়ারি','মার্চ','এপ্রিল','মে','জুন','জুলাই','আগস্ট','সেপ্টেম্বর','অক্টোবর','নভেম্বর','ডিসেম্বর']
+def bn_date(d): return f"{str(d.day).translate(BN_DIG)} {BN_MON[d.month-1]} {str(d.year).translate(BN_DIG)}"
+def bn(s): return str(s).translate(BN_DIG)
+W,H=1080,1350; RED=(214,24,32); YEL=(255,212,0); DARK=(8,8,12)
+def tl(d,s,f): return d.textlength(s,font=f)
+def ctext(d,y,s,f,fill): d.text(((W-tl(d,s,f))/2,y),s,font=f,fill=fill)
+def tbox(im,xy,r,fill,outline=None,width=0):
+    ov=Image.new('RGBA',im.size,(0,0,0,0)); ImageDraw.Draw(ov).rounded_rectangle(xy,r,fill=fill,outline=outline,width=width); im.alpha_composite(ov)
+def fetch_bg(query):
+    """Unsplash photo via Composio. Returns (PIL image, photographer) or (None,None)."""
+    try:
+        res,err=run_composio_tool('UNSPLASH_SEARCH_PHOTOS',{'query':query,'per_page':10,'orientation':'portrait','content_filter':'high'})
+        items=(res or {}).get('data',{}).get('items') or (res or {}).get('data',{}).get('results') or []
+        random.shuffle(items)
+        for it in items[:4]:
+            try:
+                r=requests.get(it['urls']['raw']+'&w=1300&q=85&fm=jpg',timeout=60)
+                im=Image.open(io.BytesIO(r.content)).convert('RGB')
+                try: run_composio_tool('UNSPLASH_TRACK_PHOTO_DOWNLOAD',{'photo_id':it['id']})
+                except Exception: pass
+                return im,it['user']['name']
+            except Exception: continue
+    except Exception: pass
+    return None,None
+def cover(src,top=0.4):
+    sw,sh=src.size; s=max(W/sw,H/sh); src=src.resize((int(sw*s)+1,int(sh*s)+1),Image.LANCZOS)
+    y=int((src.height-H)*top); x=(src.width-W)//2; return src.crop((x,y,x+W,y+H))
+def grad(im,y0,y1,maxa=240):
+    g=Image.new('L',(1,H))
+    for y in range(H): g.putpixel((0,y),int(maxa*min(max((y-y0)/(y1-y0),0),1)**1.2))
+    im.paste(Image.new('RGB',(W,H),DARK),(0,0),g.resize((W,H)))
+def fallback_bg():
+    im=Image.new('RGB',(W,H),(14,16,22)); d=ImageDraw.Draw(im)
+    for gx in range(0,W,54): d.line([(gx,0),(gx,H)],fill=(22,25,33))
+    for gy in range(0,H,54): d.line([(0,gy),(W,gy)],fill=(22,25,33))
+    glow=Image.new('L',(W//4,H//4),0); ImageDraw.Draw(glow).ellipse([-40,20,180,240],fill=110)
+    glow=glow.filter(ImageFilter.GaussianBlur(30)).resize((W,H)); return Image.composite(Image.new('RGB',(W,H),RED),im,glow)
+def logo(d):
+    d.rounded_rectangle([44,40,300,128],18,fill=RED)
+    d.text((66,44),'জুলাইপথ',font=F('black',46),fill='white')
+    f=F('lat',16); d.text((66+(190-tl(d,'JULYPATH',f))/2,104),'JULYPATH',font=f,fill=(255,225,225))
+def pill(d,x_right,y,s,bg,fg,dot=False):
+    f=F('black',40); w=tl(d,s,f); pad=26+(34 if dot else 0); x=x_right-(w+pad+26)
+    d.rounded_rectangle([x,y,x+w+pad+26,y+74],37,fill=bg)
+    if dot: d.ellipse([x+24,y+26,x+46,y+48],fill='white')
+    d.text((x+pad,y+8),s,font=f,fill=fg)
+def footer(im,date_bn):
+    d=ImageDraw.Draw(im,'RGBA')
+    d.rectangle([0,H-80,W,H],fill=(12,12,16)); d.rectangle([0,H-80,W,H-74],fill=RED)
+    d.text((44,H-58),'julypath.com',font=F('lat',30),fill=(235,235,235))
+    f=F('bold',32); d.text((W-44-tl(d,date_bn,f),H-64),date_bn,font=f,fill=YEL)
+def credit_line(d,y,source,photographer):
+    fr=F('reg',25)
+    if source: d.text((44,y),'সূত্র: '+source,font=fr,fill=(195,195,195))
+    if photographer:
+        s2=photographer+' / Unsplash'; f2=F('lat',19); x=W-44-tl(d,s2,f2)
+        d.text((x-tl(d,'প্রতীকী ছবি: ',fr),y),'প্রতীকী ছবি: ',font=fr,fill=(195,195,195)); d.text((x,y+6),s2,font=f2,fill=(195,195,195))
+def wrap(d,text,f,maxw):
+    out=[];cur=''
+    for w in text.split():
+        t=(cur+' '+w).strip()
+        if tl(d,t,f)<=maxw or not cur: cur=t
+        else: out.append(cur); cur=w
+    if cur: out.append(cur)
+    return out
+def draw_lines(d,lines,x,y,f,highlight,colors=('white',),center=False):
+    """Draw lines; words in `highlight` get a yellow box with dark text."""
+    hl=set((highlight or '').split()); lh=int(f.size*1.32)
+    for i,ln in enumerate(lines):
+        xx=(W-tl(d,ln,f))/2 if center else x
+        for j,w in enumerate(ln.split()):
+            ww=tl(d,w,f)
+            if w.strip('।,:') in hl or w in hl:
+                d.rounded_rectangle([xx-10,y+8,xx+ww+10,y+f.size*1.22],14,fill=YEL); d.text((xx,y),w,font=f,fill=(20,20,20))
+            else: d.text((xx,y),w,font=f,fill=colors[i%len(colors)])
+            xx+=ww+tl(d,' ',f)
+        y+=lh
+    return y
+def fit(d,text,maxw,maxlines,sizes):
+    for s in sizes:
+        f=F('black',s); ls=wrap(d,text,f,maxw)
+        if len(ls)<=maxlines: return f,ls
+    return f,ls
+def make_card(kind,out_path,headline,category,date_bn,highlight=None,sub=None,source=None,bg_query=None,
+              breaking=False,number=None,number_label=None,stats=None,quote=None,speaker=None):
+    """kind: 'photo' | 'number' | 'quote'. Returns dict(path, photographer)."""
+    ensure_fonts()
+    photo,who=(fetch_bg(bg_query) if bg_query else (None,None))
+    if kind=='photo':
+        im=cover(photo,0.35) if photo else fallback_bg()
+        im=ImageEnhance.Brightness(im).enhance(0.92); grad(im,380,880,245); im=im.convert('RGBA'); d=ImageDraw.Draw(im)
+        f,ls=fit(d,headline,W-88,3,[96,88,80,72,64])
+        lh=int(f.size*1.32); y0=H-130-(len(ls)*lh)-(70 if sub else 0)
+        tag_y=y0-100; d.rounded_rectangle([44,tag_y,44+tl(d,category,F('black',40))+(94 if breaking else 60),tag_y+74],37,fill=RED)
+        if breaking: d.ellipse([68,tag_y+26,90,tag_y+48],fill='white')
+        d.text((44+(60 if breaking else 30),tag_y+8),category,font=F('black',40),fill='white')
+        y=draw_lines(d,ls,44,y0,f,highlight)
+        if sub: d.text((44,y+6),sub,font=F('bold',40),fill=(215,215,215))
+    elif kind=='number':
+        im=cover(photo,0.3) if photo else fallback_bg()
+        grad(im,260,700,250); im=im.convert('RGBA'); d=ImageDraw.Draw(im)
+        pill(d,W-44,48,category,YEL,(20,20,20))
+        if number_label: d.text((44,430),number_label,font=F('bold',50),fill=(225,225,225))
+        fb=F('black',240); num=bn(number)
+        while tl(d,num,fb)>W-88: fb=F('black',fb.size-20)
+        d.text((40,470),num,font=fb,fill=YEL); bx=d.textbbox((40,470),num,font=fb)
+        f,ls=fit(d,headline,W-88,2,[64,58,52])
+        y=draw_lines(d,ls,44,bx[3]+30,f,highlight)
+        if stats:
+            n=min(len(stats),2); bw=(W-88-20*(n-1))//n; cols=[RED,(255,140,0)]
+            for j,(lab,val) in enumerate(stats[:2]):
+                x=44+j*(bw+20); tbox(im,[x,y+20,x+bw,y+170],22,(0,0,0,175),cols[j],3); d=ImageDraw.Draw(im)
+                d.text((x+26,y+34),lab,font=F('bold',34),fill=(220,220,220)); d.text((x+26,y+80),bn(val),font=F('black',64),fill=cols[j])
+        elif sub: d.text((44,y+10),sub,font=F('bold',40),fill=(215,215,215))
+    else:
+        base=photo if photo else fallback_bg()
+        im=cover(base,0.4).filter(ImageFilter.GaussianBlur(6 if photo else 0)); im=ImageEnhance.Brightness(im).enhance(0.4)
+        im=Image.blend(im,Image.new('RGB',(W,H),(90,0,0)),0.3).convert('RGBA'); d=ImageDraw.Draw(im)
+        pill(d,W-44,48,category,RED,(255,255,255))
+        d.text((50,230),'“',font=F('black',300),fill=RED)
+        f,ls=fit(d,quote or headline,W-120,4,[92,84,76,68,60])
+        y=draw_lines(d,ls,60,520,f,highlight,center=True)
+        if speaker: ctext(d,y+40,'— '+speaker,F('bold',50),YEL)
+        if sub: ctext(d,y+110,sub,F('reg',36),(220,220,220))
+    d=ImageDraw.Draw(im); credit_line(d,H-128,source,who)
+    logo(d); footer(im,date_bn)
+    im.convert('RGB').save(out_path,'JPEG',quality=92)
+    return {'path':out_path,'photographer':who}
