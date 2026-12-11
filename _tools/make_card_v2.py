@@ -216,7 +216,10 @@ def load_cutout(slug,n=None):
         else: name=f'cut-{n}.png'
         r,e=run_composio_tool('GITHUB_GET_REPOSITORY_CONTENT',{'owner':'shamimsany','repo':'julypath-photos','path':f'people/{slug}/{name}'})
         d=(r or {}).get('data',{}); d=d.get('content',d) if isinstance(d.get('content',None),dict) else d
-        return Image.open(io.BytesIO(_b.b64decode(d['content']))).convert('RGBA')
+        c=d.get('content') if isinstance(d,dict) else None
+        if c: raw=_b.b64decode(c)
+        else: raw=requests.get(d['download_url'],timeout=60).content
+        return Image.open(io.BytesIO(raw)).convert('RGBA')
     except Exception as ex:
         print('load_cutout failed',ex); return None
 def make_quote_side(out_path,quote,speaker,role,date_bn,category='বক্তব্য',source=None,cutout=None,person=None,person_n=None,yellow_from=None):
