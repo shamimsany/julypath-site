@@ -144,10 +144,13 @@ def make_card(kind,out_path,headline,category,date_bn,highlight=None,sub=None,so
               breaking=False,number=None,number_label=None,stats=None,quote=None,speaker=None,person=None,person_n=None):
     """kind: 'photo' | 'number' | 'quote'. Returns dict(path, photographer)."""
     ensure_fonts()
-    if kind=='quote' and person:
-        cut=load_cutout(person)
+    if person and kind in ('quote','photo'):
+        cut=load_cutout(person,person_n) if person_n else None
+        if cut is None: cut=load_cutout(person)
         if cut is not None:
-            return make_quote_side(out_path,quote or headline,speaker or '',sub,date_bn,category=category,source=source,cutout=cut)
+            if kind=='quote':
+                return make_quote_side(out_path,quote or headline,speaker or '',sub,date_bn,category=category,source=source,cutout=cut)
+            return make_photo_side(out_path,headline,category,date_bn,highlight=highlight,sub=sub,source=source,cutout=cut,breaking=breaking)
     pimg=load_person(person,person_n) if person else None
     photo,who=(None,None) if pimg else ((fetch_bg(bg_query) if bg_query else (None,None)))
     if kind=='photo':
@@ -280,6 +283,64 @@ def make_quote_side(out_path,quote,speaker,role,date_bn,category='বক্ত�
     footer(im,date_bn)
     im.convert('RGB').save(out_path,'JPEG',quality=92)
     return {'path':out_path}
+
+def make_photo_side(out_path,headline,category,date_bn,highlight=None,sub=None,source=None,cutout=None,breaking=False):
+    """News card with the person's background-removed photo standing full on the right (user's style, 2026-12-12).
+    Headline sits on the left beside the person; no round frame."""
+    ensure_fonts()
+    im=Image.new('RGB',(W,H),(0,0,0)); d=ImageDraw.Draw(im)
+    for y in range(H):
+        t=y/H; d.line([(0,y),(W,y)],fill=(int(128-100*t),int(14-10*t),int(24-16*t)))
+    glow=Image.new('L',(W//4,H//4),0); ImageDraw.Draw(glow).ellipse([120,40,300,260],fill=90)
+    glow=glow.filter(ImageFilter.GaussianBlur(30)).resize((W,H))
+    im=Image.composite(Image.new('RGB',(W,H),(220,50,60)),im,glow); d=ImageDraw.Draw(im)
+    im=im.convert('RGBA'); d=ImageDraw.Draw(im)
+    edge=[W]*H; cp=None
+    if cutout is not None:
+        bb=cutout.getbbox(); cutout=cutout.crop(bb)
+        ph=1000; pw=int(cutout.width*ph/cutout.height)
+        if pw>620: pw=620; ph=int(cutout.height*pw/cutout.width)
+        cp=cutout.resize((pw,ph),Image.LANCZOS); px=W-pw+20; py=H-80-ph
+        al=cp.split()[3].load()
+        for yy in range(ph):
+            for xx in range(0,pw,4):
+                if al[xx,yy]>100: edge[py+yy]=px+xx; break
+        sh=Image.new('RGBA',(W,H),(0,0,0,0)); a=cp.split()[3].point(lambda v:int(v*0.5))
+        blk=Image.new('RGBA',cp.size,(0,0,0,255)); blk.putalpha(a); sh.paste(blk,(px-18,py+12),blk); sh=sh.filter(ImageFilter.GaussianBlur(12))
+        im.alpha_composite(sh); im.alpha_composite(cp,(px,py)); d=ImageDraw.Draw(im)
+    def room(y0,y1): return max(320,min(edge[max(0,int(y0)):min(H,int(y1))] or [W])-44-40)
+    logo(d)
+    words=headline.split(); hl=set((highlight or '').split())
+    for size in [92,84,76,70,64,58,52]:
+        f=F('black',size); lh=int(size*1.3); lines=[]; cur=[]
+        for w in words:
+            y=420+lh*len(lines); maxw=room(y,y+lh)
+            t=' '.join(cur+[w])
+            if cur and d.textlength(t,font=f)>maxw: lines.append(cur); cur=[w]
+            else: cur.append(w)
+        if cur: lines.append(cur)
+        if len(lines)<=5: break
+    tag_y=300; tw=tl(d,category,F('black',40))+(94 if breaking else 60)
+    d.rounded_rectangle([44,tag_y,44+tw,tag_y+74],37,fill=YEL if not breaking else RED)
+    if breaking: d.ellipse([68,tag_y+26,90,tag_y+48],fill='white')
+    d.text((44+(60 if breaking else 30),tag_y+8),category,font=F('black',40),fill=(20,20,20) if not breaking else 'white')
+    y=420
+    for ln in lines:
+        x=44
+        for w in ln:
+            ww=d.textlength(w,font=f)
+            if w.strip('।,:') in hl or w in hl:
+                d.rounded_rectangle([x-10,y+8,x+ww+10,y+f.size*1.22],14,fill=YEL); d.text((x,y),w,font=f,fill=(20,20,20))
+            else: d.text((x,y),w,font=f,fill='white')
+            x+=ww+d.textlength(' ',font=f)
+        y+=lh
+    if sub:
+        fr=F('bold',38); y+=14
+        for l in wrap(d,sub,fr,room(y,y+120)): d.text((44,y),l,font=fr,fill=(225,225,225)); y+=50
+    if source: d.text((44,H-128),'সূত্র: '+source,font=F('reg',25),fill=(200,200,200))
+    footer(im,date_bn)
+    im.convert('RGB').save(out_path,'JPEG',quality=92)
+    return {'path':out_path,'photographer':None}
 
 def make_padma_card(out_path,big,label,line1,line2,date_bn,source=None,bg_query='dry riverbed cracked earth'):
     """Campaign card 'শুকনো পদ্মার ডাক / ফারাক্কা লংমার্চ ২.০ / এক ফোঁটাও ছাড় নয়'.
