@@ -280,3 +280,36 @@ def make_quote_side(out_path,quote,speaker,role,date_bn,category='বক্ত�
     footer(im,date_bn)
     im.convert('RGB').save(out_path,'JPEG',quality=92)
     return {'path':out_path}
+
+def make_padma_card(out_path,big,label,line1,line2,date_bn,source=None,bg_query='dry riverbed cracked earth'):
+    """Campaign card 'শুকনো পদ্মার ডাক / ফারাক্কা লংমার্চ ২.০ / এক ফোঁটাও ছাড় নয়'.
+    big: the big number (e.g. '১' or '৫'); label: under the number (e.g. 'দিন বাকি' or 'চুক্তিহীন দিন');
+    line1/line2: two short fact lines (white, yellow)."""
+    ensure_fonts()
+    photo,who=fetch_bg(bg_query)
+    im=cover(photo,0.5) if photo else fallback_bg()
+    im=ImageEnhance.Color(im).enhance(0.55); im=ImageEnhance.Brightness(im).enhance(0.55)
+    im=Image.blend(im,Image.new('RGB',(W,H),(70,40,10)),0.25); grad(im,650,1100,235); im=im.convert('RGBA'); d=ImageDraw.Draw(im)
+    logo(d)
+    # campaign title block
+    tbox(im,[0,160,W,410],0,(0,0,0,150)); d=ImageDraw.Draw(im)
+    ctext(d,168,'শুকনো পদ্মার ডাক',F('black',100),YEL)
+    s2='ফারাক্কা লংমার্চ ২.০'; f2=F('black',54); w2=tl(d,s2,f2)
+    d.rounded_rectangle([(W-w2)/2-34,300,(W+w2)/2+34,384],42,fill=RED); ctext(d,306,s2,f2,(255,255,255))
+    # big number
+    fb=F('black',330); bw=tl(d,big,fb); bb=d.textbbox((0,0),big,font=fb)
+    fl=F('black',70); lw=tl(d,label,fl); tot=bw+30+lw; x0=(W-tot)/2; y0=470
+    d.text((x0,y0-bb[1]+0),big,font=fb,fill=(255,255,255))
+    d.text((x0+bw+30,y0+(bb[3]-bb[1])/2-50),label,font=fl,fill=YEL)
+    y=y0+(bb[3]-bb[1])+50
+    for ln,col in ((line1,(255,255,255)),(line2,YEL)):
+        if not ln: continue
+        f,ls=fit(d,ln,W-100,2,[54,50,46,42])
+        for l in ls: ctext(d,y,l,f,col); y+=int(f.size*1.3)
+        y+=10
+    s3='এক ফোঁটাও ছাড় নয়'; f3=F('black',58); w3=tl(d,s3,f3)
+    d.rounded_rectangle([(W-w3)/2-40,H-250,(W+w3)/2+40,H-162],44,fill=YEL); ctext(d,H-244,s3,f3,(20,20,20))
+    credit_line(d,H-128,source,who)
+    footer(im,date_bn)
+    im.convert('RGB').save(out_path,'JPEG',quality=92)
+    return {'path':out_path,'photographer':who}
