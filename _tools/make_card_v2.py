@@ -82,7 +82,10 @@ def footer(im,date_bn):
     f=F('bold',32); d.text((W-44-tl(d,date_bn,f),H-64),date_bn,font=f,fill=YEL)
 def credit_line(d,y,source,photographer):
     fr=F('reg',25)
-    if source: d.text((44,y),'সূত্র: '+source,font=fr,fill=(195,195,195))
+    if source:
+        room=W-88-(tl(d,'প্রতীকী ছবি: ',fr)+tl(d,photographer,F('lat',19))+30 if photographer else 0)
+        fs_,ls=fit(d,'সূত্র: '+source,max(200,room),2,[25,23,21,19],'reg')
+        for i,l in enumerate(ls): d.text((44,y-(len(ls)-1)*int(fs_.size*1.35)+i*int(fs_.size*1.35)),l,font=fs_,fill=(195,195,195))
     if photographer:
         s2=photographer; f2=F('lat',19); x=W-44-tl(d,s2,f2)
         d.text((x-tl(d,'প্রতীকী ছবি: ',fr),y),'প্রতীকী ছবি: ',font=fr,fill=(195,195,195)); d.text((x,y+6),s2,font=f2,fill=(195,195,195))
@@ -102,16 +105,33 @@ def draw_lines(d,lines,x,y,f,highlight,colors=('white',),center=False):
         for j,w in enumerate(ln.split()):
             ww=tl(d,w,f)
             if w.strip('।,:') in hl or w in hl:
-                d.rounded_rectangle([xx-10,y+8,xx+ww+10,y+f.size*1.22],14,fill=YEL); d.text((xx,y),w,font=f,fill=(20,20,20))
+                hl_box(d,xx,y,w,f); d.text((xx,y),w,font=f,fill=(20,20,20))
             else: d.text((xx,y),w,font=f,fill=colors[i%len(colors)])
             xx+=ww+tl(d,' ',f)
         y+=lh
     return y
-def fit(d,text,maxw,maxlines,sizes):
-    for s in sizes:
-        f=F('black',s); ls=wrap(d,text,f,maxw)
-        if len(ls)<=maxlines: return f,ls
+def fit(d,text,maxw,maxlines,sizes,weight='black'):
+    """Largest size where every line fits maxw and there are at most maxlines; keeps shrinking below sizes[-1] if needed."""
+    for s in list(sizes)+list(range(sizes[-1]-2,17,-2)):
+        f=F(weight,s); ls=wrap(d,text,f,maxw)
+        if len(ls)<=maxlines and all(tl(d,l,f)<=maxw for l in ls): return f,ls
     return f,ls
+def hl_box(d,x,y,w,f):
+    """Yellow highlight box sized from the real glyph bounds, so no part of the word sticks out."""
+    b=d.textbbox((x,y),w,font=f); d.rounded_rectangle([min(b[0],x)-10,min(b[1]-8,y+8),max(b[2],x+tl(d,w,f))+10,max(b[3]+8,y+f.size*1.22)],14,fill=YEL)
+def stat_boxes(im,y,stats):
+    """Up to two stat boxes. Label (max 2 lines) and value shrink to stay inside; both boxes share one height. Returns (image height used)."""
+    d=ImageDraw.Draw(im); st=stats[:2]; n=len(st); bw=(W-88-20*(n-1))//n; inner=bw-52; cols=[RED,(255,140,0)]
+    L=[fit(d,str(l),inner,2,[34,32,30,28],'bold') for l,_ in st]; V=[fit(d,bn(v),inner,1,[64,58,52,46,40,34]) for _,v in st]
+    lhs=[int(f.size*1.35) for f,_ in L]; lab_h=max(h*len(ls) for h,(_,ls) in zip(lhs,L)); val_h=max(int(f.size*1.35) for f,_ in V)
+    bh=14+lab_h+val_h+18
+    if y is None: return bh
+    for j in range(n):
+        x=44+j*(bw+20); tbox(im,[x,y,x+bw,y+bh],22,(0,0,0,175),cols[j],3); d=ImageDraw.Draw(im)
+        f,ls=L[j]
+        for i,l in enumerate(ls): d.text((x+26,y+14+i*lhs[j]),l,font=f,fill=(220,220,220))
+        f,ls=V[j]; d.text((x+26,y+14+lab_h),ls[0],font=f,fill=cols[j])
+    return bh
 
 def load_person(slug,n=None):
     """Load a photo from the private library shamimsany/julypath-photos (people/<slug>/<n>.jpg). Returns PIL image or None."""
@@ -167,23 +187,38 @@ def make_card(kind,out_path,headline,category,date_bn,highlight=None,sub=None,so
         if breaking: d.ellipse([68,tag_y+26,90,tag_y+48],fill='white')
         d.text((44+(60 if breaking else 30),tag_y+8),category,font=F('black',40),fill='white')
         y=draw_lines(d,ls,44,y0,f,highlight)
-        if sub: d.text((44,y+6),sub,font=F('bold',40),fill=(215,215,215))
+        if sub:
+            fs_,sl=fit(d,sub,W-88,1,[40,36,32,28],'bold'); d.text((44,y+6),sl[0],font=fs_,fill=(215,215,215))
     elif kind=='number':
         im=cover(photo,0.3) if photo else fallback_bg()
         grad(im,260,700,250); im=im.convert('RGBA'); d=ImageDraw.Draw(im)
         pill(d,W-44,48,category,YEL,(20,20,20))
-        if number_label: d.text((44,430),number_label,font=F('bold',50),fill=(225,225,225))
-        fb=F('black',240); num=bn(number)
-        while tl(d,num,fb)>W-88: fb=F('black',fb.size-20)
-        d.text((40,470),num,font=fb,fill=YEL); bx=d.textbbox((40,470),num,font=fb)
+        # Reads in order: number, then label ("১৫ জনের প্রাণহানি"). Label sits beside the number, or under it if there is no room.
+        num=bn(number); lab=(number_label or '').strip(); fb,_=fit(d,num.replace(' ','\u00a0'),W-88,1,list(range(240,38,-10)))
+        nb=d.textbbox((0,0),num,font=fb); nh=nb[3]-nb[1]; lx=44+nb[2]-nb[0]+34; side=False; lf=None; ll=[]
+        if lab:
+            if W-44-lx>=240:
+                lf,ll=fit(d,lab,W-44-lx,2,[84,78,72,66,60,56]); side=lf.size>=56 and len(ll)*lf.size*1.3<=nh+30
+            if not side: lf,ll=fit(d,lab,W-88,2,[72,66,60,54,48])
+        llh=int(lf.size*1.3) if lf else 0
         f,ls=fit(d,headline,W-88,2,[64,58,52])
-        y=draw_lines(d,ls,44,bx[3]+30,f,highlight)
-        if stats:
-            n=min(len(stats),2); bw=(W-88-20*(n-1))//n; cols=[RED,(255,140,0)]
-            for j,(lab,val) in enumerate(stats[:2]):
-                x=44+j*(bw+20); tbox(im,[x,y+20,x+bw,y+170],22,(0,0,0,175),cols[j],3); d=ImageDraw.Draw(im)
-                d.text((x+26,y+34),lab,font=F('bold',34),fill=(220,220,220)); d.text((x+26,y+80),bn(val),font=F('black',64),fill=cols[j])
-        elif sub: d.text((44,y+10),sub,font=F('bold',40),fill=(215,215,215))
+        fs_,sl=fit(d,sub,W-88,2,[40,36,32],'bold') if sub and not stats else (None,[])
+        head_h=nh+(0 if side or not lab else 16+llh*len(ll))+34+int(f.size*1.32)*len(ls)
+        tail_h=(20+stat_boxes(im,None,stats)) if stats else (10+50*len(sl))
+        top=max(150,min(490,H-155-head_h-tail_h))
+        d.text((44-nb[0],top-nb[1]),num,font=fb,fill=YEL); y=top+nh
+        if lab:
+            if side:
+                ly=y-lf.getmetrics()[0]-llh*(len(ll)-1)
+                for i,l in enumerate(ll): d.text((lx,ly+i*llh),l,font=lf,fill='white')
+            else:
+                y+=16
+                for l in ll: d.text((44,y),l,font=lf,fill='white'); y+=llh
+        y=draw_lines(d,ls,44,y+34,f,highlight)
+        if stats: stat_boxes(im,y+20,stats); d=ImageDraw.Draw(im)
+        else:
+            y+=10
+            for l in sl: d.text((44,y),l,font=fs_,fill=(215,215,215)); y+=50
     else:
         base=pimg or photo or fallback_bg()
         im=cover(base,0.3).filter(ImageFilter.GaussianBlur(25 if pimg else (6 if photo else 0))); im=ImageEnhance.Brightness(im).enhance(0.4)
@@ -196,8 +231,8 @@ def make_card(kind,out_path,headline,category,date_bn,highlight=None,sub=None,so
         else:
             d.text((50,230),'“',font=F('black',300),fill=RED)
             f,ls=fit(d,quote or headline,W-120,4,[92,84,76,68,60]); y=draw_lines(d,ls,60,520,f,highlight,center=True)
-        if speaker: ctext(d,y+40,'— '+speaker,F('bold',50),YEL)
-        if sub: ctext(d,y+110,sub,F('reg',36),(220,220,220))
+        if speaker: fs_,_l=fit(d,'— '+speaker,W-88,1,[50,46,42,38,34],'bold'); ctext(d,y+40,'— '+speaker,fs_,YEL)
+        if sub: fs_,_l=fit(d,sub,W-88,1,[36,32,28,24],'reg'); ctext(d,y+110,sub,fs_,(220,220,220))
     d=ImageDraw.Draw(im); credit_line(d,H-128,source,who)
     logo(d); footer(im,date_bn)
     im.convert('RGB').save(out_path,'JPEG',quality=92)
@@ -263,7 +298,7 @@ def make_quote_side(out_path,quote,speaker,role,date_bn,category='বক্ত�
             if cur and d.textlength(t,font=f)>maxw: lines.append(cur); cur=[i]
             else: cur.append(i)
         if cur: lines.append(cur)
-        if 330+lh*len(lines)<=TOP+40: break
+        if 330+lh*len(lines)<=TOP+40 and all(d.textlength(' '.join(words[j] for j in l),font=f)<=min(W-110,room(330+lh*i,330+lh*(i+1))) for i,l in enumerate(lines)): break
     y=330
     for ln in lines:
         x=56
@@ -322,7 +357,7 @@ def make_photo_side(out_path,headline,category,date_bn,highlight=None,sub=None,s
             if cur and d.textlength(t,font=f)>maxw: lines.append(cur); cur=[w]
             else: cur.append(w)
         if cur: lines.append(cur)
-        if len(lines)<=5: break
+        if len(lines)<=5 and all(d.textlength(' '.join(l),font=f)<=room(420+lh*i,420+lh*(i+1)) for i,l in enumerate(lines)): break
     tag_y=300; tw=tl(d,category,F('black',40))+(94 if breaking else 60)
     d.rounded_rectangle([44,tag_y,44+tw,tag_y+74],37,fill=YEL if not breaking else RED)
     if breaking: d.ellipse([68,tag_y+26,90,tag_y+48],fill='white')
@@ -333,7 +368,7 @@ def make_photo_side(out_path,headline,category,date_bn,highlight=None,sub=None,s
         for w in ln:
             ww=d.textlength(w,font=f)
             if w.strip('।,:') in hl or w in hl:
-                d.rounded_rectangle([x-10,y+8,x+ww+10,y+f.size*1.22],14,fill=YEL); d.text((x,y),w,font=f,fill=(20,20,20))
+                hl_box(d,x,y,w,f); d.text((x,y),w,font=f,fill=(20,20,20))
             else: d.text((x,y),w,font=f,fill='white')
             x+=ww+d.textlength(' ',font=f)
         y+=lh
@@ -362,7 +397,9 @@ def make_padma_card(out_path,big,label,line1,line2,date_bn,source=None,bg_query=
     d.rounded_rectangle([(W-w2)/2-34,300,(W+w2)/2+34,384],42,fill=RED); ctext(d,306,s2,f2,(255,255,255))
     # big number
     fb=F('black',330); bw=tl(d,big,fb); bb=d.textbbox((0,0),big,font=fb)
-    fl=F('black',70); lw=tl(d,label,fl); tot=bw+30+lw; x0=(W-tot)/2; y0=470
+    fl=F('black',70); lw=tl(d,label,fl); tot=bw+30+lw
+    while tot>W-88 and fl.size>36: fl=F('black',fl.size-4); lw=tl(d,label,fl); tot=bw+30+lw
+    x0=(W-tot)/2; y0=470
     d.text((x0,y0-bb[1]+0),big,font=fb,fill=(255,255,255))
     d.text((x0+bw+30,y0+(bb[3]-bb[1])/2-50),label,font=fl,fill=YEL)
     y=y0+(bb[3]-bb[1])+50
